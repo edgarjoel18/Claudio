@@ -28,8 +28,8 @@ Requires **Python 3.11–3.13** and **[pipx](https://pipx.pypa.io/en/stable/inst
 # 1. Install straight from GitHub
 pipx install git+https://github.com/edgarjoel18/Claudio.git
 
-# 2. Set the demo access token (provided alongside this link)
-export CLAUDIO_API_KEY=<token>
+# 2. Set the demo access token (see note below)
+export CLAUDIO_API_KEY=paste-token-here
 
 # 3. Run inside any project you want to ask about
 cd some-project
@@ -38,6 +38,12 @@ claudio
 
 Then type a question (or `/ask <question>`), and `/exit` to quit. The token
 routes through a rate-limited, spend-capped proxy — no OpenAI key required.
+
+> **Need the demo token?** It's kept out of this public repo on purpose (the
+> proxy runs on my own OpenAI account). If you're a recruiter or interviewer and
+> want to try it, just **reach out and I'll share a token** — email
+> **joelcatalan1996@gmail.com** or ask me directly. I can also revoke/rotate it
+> anytime.
 
 > Prefer your own OpenAI key instead of the proxy? Just `export OPENAI_API_KEY=...`
 > (don't set `CLAUDIO_API_KEY`) and Claudio calls OpenAI directly.
