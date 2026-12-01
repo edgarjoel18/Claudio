@@ -1,24 +1,29 @@
 import os
 from langchain.tools import tool
 
+# cap so the agent can't accidentally read something huge into its context
 _MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
 
 @tool
 def read_file(file_path: str) -> str:
    """Read and return the contents of a file."""
+   # every tool here returns "Error: ..." instead of raising, so the agent
+   # sees the failure as normal tool output and can react/retry instead of
+   # the whole run crashing on an unhandled exception
    if not file_path or not file_path.strip():
        return "Error: file path cannot be empty"
    if not os.path.exists(file_path):
        return f"Error: file not found: {file_path}"
    if not os.path.isfile(file_path):
        return f"Error: path is not a file: {file_path}"
-   size = os.path.getsize(file_path)
-   if size > _MAX_FILE_SIZE_BYTES:
-       return f"Error: file too large ({size} bytes). Max allowed is {_MAX_FILE_SIZE_BYTES} bytes"
+   file_size_bytes = os.path.getsize(file_path)
+   if file_size_bytes > _MAX_FILE_SIZE_BYTES:
+       return f"Error: file too large ({file_size_bytes} bytes). Max allowed is {_MAX_FILE_SIZE_BYTES} bytes"
    try:
-       with open(file_path, "r", encoding="utf-8") as f:
-           return f.read()
+       with open(file_path, "r", encoding="utf-8") as file_handle:
+           return file_handle.read()
    except UnicodeDecodeError:
+       # binary files (images, etc) land here instead of crashing the agent
        return f"Error: file is not valid UTF-8 text: {file_path}"
    except PermissionError:
        return f"Error: permission denied: {file_path}"
@@ -33,8 +38,8 @@ def write_file(file_path: str, content: str) -> str:
    try:
        if os.path.dirname(file_path):
            os.makedirs(os.path.dirname(file_path), exist_ok=True)
-       with open(file_path, "w", encoding="utf-8") as f:
-           f.write(content)
+       with open(file_path, "w", encoding="utf-8") as file_handle:
+           file_handle.write(content)
        return f"Written to {file_path}"
    except PermissionError:
        return f"Error: permission denied: {file_path}"
@@ -51,8 +56,8 @@ def append_file(file_path: str, content: str) -> str:
    if not os.path.isfile(file_path):
        return f"Error: path is not a file: {file_path}"
    try:
-       with open(file_path, "a", encoding="utf-8") as f:
-           f.write(content)
+       with open(file_path, "a", encoding="utf-8") as file_handle:
+           file_handle.write(content)
        return f"Appended to {file_path}"
    except PermissionError:
        return f"Error: permission denied: {file_path}"
@@ -86,8 +91,8 @@ def list_directory(directory: str) -> str:
    if not os.path.isdir(directory):
        return f"Error: path is not a directory: {directory}"
    try:
-       entries = os.listdir(directory)
-       return "\n".join(sorted(entries)) if entries else "(empty directory)"
+       directory_entries = os.listdir(directory)
+       return "\n".join(sorted(directory_entries)) if directory_entries else "(empty directory)"
    except PermissionError:
        return f"Error: permission denied: {directory}"
    except Exception as e:
