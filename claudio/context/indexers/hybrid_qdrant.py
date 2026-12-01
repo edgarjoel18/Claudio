@@ -22,19 +22,16 @@ def _get_retrieval_mode() -> RetrievalMode:
    return RETRIEVAL_MODE_MAP.get(mode, RetrievalMode.HYBRID)
 
 def index_codebase(repo_path: str) -> QdrantVectorStore:
-   """
-   Parse all source files, embed with dense + sparse vectors and store in Qdrant.
-   Supports dense, sparse, and hybrid retrieval modes via config.
-   Skips indexing if collection already has data.
-   """
+   # parses all source files, embeds with dense + sparse vectors, stores in
+   # qdrant. retrieval mode (dense/sparse/hybrid) comes from config. skips
+   # indexing if the collection already has data.
    embedder = get_embedder()
    collection_name = config["qdrant"]["collection_name"]
    url = os.getenv("QDRANT_URL")
    api_key = os.getenv("QDRANT_API_KEY")
    retrieval_mode = _get_retrieval_mode()
 
-
-   # Check if collection already has data
+   # check if collection already has data
    client = QdrantClient(url=url, api_key=api_key)
    existing = [c.name for c in client.get_collections().collections]
    if collection_name in existing:
@@ -50,11 +47,9 @@ def index_codebase(repo_path: str) -> QdrantVectorStore:
                collection_name=collection_name,
            )
 
-
    logger.info(f"Starting hybrid indexing of {repo_path}")
    files = get_source_files(repo_path)
    docs = []
-
 
    for filepath in files:
        try:
@@ -62,7 +57,6 @@ def index_codebase(repo_path: str) -> QdrantVectorStore:
        except (SyntaxError, ValueError) as e:
            logger.error(f"Skipping {filepath}: {e}")
            continue
-
 
        for chunk in chunks:
            docs.append(Document(
@@ -77,7 +71,6 @@ def index_codebase(repo_path: str) -> QdrantVectorStore:
            ))
            logger.debug(f"  Indexed {chunk.type} '{chunk.name}' from {filepath}")
 
-
    vector_store = QdrantVectorStore.from_documents(
        docs, embedder,
        sparse_embedding=FastEmbedSparse(model_name="Qdrant/bm25"),
@@ -87,7 +80,6 @@ def index_codebase(repo_path: str) -> QdrantVectorStore:
        collection_name=collection_name,
        batch_size=50,
    )
-
 
    logger.info(f"Hybrid indexing complete. Total chunks: {len(docs)}")
    return vector_store
@@ -101,7 +93,6 @@ def show_index(vector_store: QdrantVectorStore) -> None:
    results = client.scroll(collection_name=collection_name, with_payload=True, with_vectors=False, limit=1000)
    points = results[0]
    console.print(f"\n[bold]Hybrid Index — {len(points)} chunks[/bold]\n")
-
 
    for i, point in enumerate(points):
        content = point.payload.get("page_content", "")

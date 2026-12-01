@@ -1,15 +1,10 @@
 from __future__ import annotations
 
-
 import asyncio
 import json
-
-
-from rich.console import Console
-
-
 from pathlib import Path
 
+from rich.console import Console
 
 from claudio.config import config
 from claudio.tasks.task_store import SQLiteTaskStore
@@ -20,39 +15,24 @@ from claudio.tasks.recovery import RecoveryManager
 from claudio.context.indexers.factory import get_indexer
 from claudio.observability.logging import get_logger
 
-
 logger = get_logger(__name__)
 console = Console()
 
 
 class TaskOrchestrator:
-   """
-   Main execution loop: finds tasks whose dependencies are met,
-   claims them atomically, and dispatches them to subtask agents.
-
-
-   Serial by default (max_concurrent=1) for cost control and determinism.
-   """
-
+   # finds tasks whose dependencies are met, claims them atomically, and
+   # dispatches them to subtask agents. serial by default (max_concurrent=1)
+   # for cost control and determinism.
 
    def __init__(self, store: SQLiteTaskStore, max_concurrent: int = 1) -> None:
        self.store = store
        self.max_concurrent = max_concurrent
 
-
    async def run(self, project_id: str) -> None:
-       """
-       Loop until all tasks reach a terminal state.
-
-
-       Each iteration:
-         1. Check progress — exit if nothing pending or in-progress
-         2. Get ready tasks (all deps completed/skipped)
-         3. Dispatch up to max_concurrent tasks
-         4. Sleep 5s and repeat if waiting on in-progress tasks
-       """
+       # loops until all tasks reach a terminal state: check progress, pull
+       # ready tasks (deps completed/skipped), dispatch up to
+       # max_concurrent, sleep 5s and repeat if still waiting
        console.print(f"\n[bold blue]Starting execution for project {project_id}[/bold blue]\n")
-
 
        while True:
            progress    = self.store.get_progress(project_id)
@@ -61,7 +41,6 @@ class TaskOrchestrator:
            completed   = progress.get("completed", 0)
            failed      = progress.get("failed", 0)
            total       = sum(progress.values())
-
 
            console.print(
                f"[dim]Progress: {completed}/{total} completed"
@@ -74,7 +53,6 @@ class TaskOrchestrator:
                _print_final_summary(progress)
                break
 
-
            ready = self.store.get_ready_tasks(project_id)
            if not ready:
                if in_progress > 0:
@@ -86,31 +64,24 @@ class TaskOrchestrator:
                await asyncio.sleep(5)
                continue
 
-
            batch = ready[:self.max_concurrent]
            await asyncio.gather(*[self._execute(task) for task in batch])
 
-
    async def _execute(self, task: dict) -> None:
-       """Claim and execute a single task, handling retries via fail_task."""
+       # claims and executes a single task, retries handled via fail_task
        console.print(f"\n[bold]▶ Starting:[/bold] [{task['id']}] {task['title']}")
-
 
        if not self.store.claim_task(task["id"]):
            console.print(f"[dim]⚠ Task {task['id']} already claimed — skipping[/dim]")
            return
 
-
        try:
-           # Fetch what dependency tasks actually produced and inject into the agent.
            dep_ids     = json.loads(task.get("depends_on") or "[]")
            dep_outputs = self.store.get_dep_results(dep_ids)
-
 
            result = await run_subtask_agent(task, dep_outputs=dep_outputs)
            self.store.complete_task(task["id"], result)
            console.print(f"[green]✅ Completed:[/green] [{task['id']}] {task['title']}")
-
 
        except Exception as e:
            error_msg = str(e)
@@ -119,20 +90,12 @@ class TaskOrchestrator:
            logger.error(f"Task {task['id']} failed: {error_msg}")
 
 
-
-
 async def handle_plan_command(goal: str) -> None:
-   """
-   Full /plan flow — entry point called by main.py.
-
-
-     1. Check DB for an existing approved project → resume + recover if found
-     2. Otherwise: plan → human approval loop → persist → execute
-   """
+   # full /plan flow: resume + recover an existing approved project if one
+   # exists, otherwise plan -> human approval loop -> persist -> execute
    db_path = config.get("tasks", {}).get("db_path", ".claudio/tasks.db")
    store   = SQLiteTaskStore(db_path)
    recover = RecoveryManager(store)
-
 
    project_id = store.get_latest_approved_project()
    if project_id:
@@ -145,7 +108,6 @@ async def handle_plan_command(goal: str) -> None:
        extra_context = ""
        approved_plan = None
 
-
        while approved_plan is None:
            raw_plan      = create_plan(goal, extra_context)
            approved_plan = present_plan_for_approval(raw_plan)
@@ -153,17 +115,13 @@ async def handle_plan_command(goal: str) -> None:
                extra_context = input("What should change in the re-plan?\n> ").strip()
                console.print("\n[dim]Re-planning with your feedback...[/dim]")
 
-
        project_id = store.create_project(goal, approved_plan)
        console.print(f"\n[dim]Project {project_id} saved.[/dim]")
-
 
    orchestrator = TaskOrchestrator(store, max_concurrent=1)
    await orchestrator.run(project_id)
 
-
-   # Re-index the project directory so /ask follow-up questions can find
-   # the files that were just generated by the plan tasks.
+   # re-index so /ask follow-ups can find the files /plan just generated
    console.print("\n[dim]Re-indexing generated files so /ask can query them...[/dim]")
    try:
        get_indexer()(str(Path.cwd()))
@@ -171,8 +129,6 @@ async def handle_plan_command(goal: str) -> None:
    except Exception as e:
        logger.warning(f"Re-index after /plan failed: {e}")
        console.print(f"[yellow]⚠ Re-index failed: {e}[/yellow]")
-
-
 
 
 def _print_final_summary(progress: dict[str, int]) -> None:

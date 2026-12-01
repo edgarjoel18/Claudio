@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-
 from rich.console import Console
-
 
 from claudio.tasks.task_store import SQLiteTaskStore
 from claudio.observability.logging import get_logger
@@ -11,27 +9,16 @@ logger = get_logger(__name__)
 console = Console()
 
 class RecoveryManager:
-   """
-   Detects and resets tasks left IN_PROGRESS when the process crashed.
-
-
-   In single-process serial execution, any IN_PROGRESS task at startup is
-   unconditionally orphaned — the process that was running it is gone.
-   No heartbeat or timing check is needed.
-   """
-
+   # resets tasks left IN_PROGRESS when the process crashed - single-process
+   # serial execution means any IN_PROGRESS task at startup is unconditionally
+   # orphaned (the process running it is gone), so no heartbeat check needed
 
    def __init__(self, store: SQLiteTaskStore) -> None:
        self.store = store
 
-
    def recover(self, project_id: str) -> int:
-       """
-       Reset every task still marked IN_PROGRESS for this project.
-         - retries left  → reset to PENDING
-         - no retries    → mark FAILED
-       Returns number of tasks processed.
-       """
+       # resets every IN_PROGRESS task for this project: retries left ->
+       # PENDING, no retries left -> FAILED. returns tasks processed.
        with self.store._conn() as conn:
            crashed = conn.execute(
                """SELECT id, title, retry_count, max_retries
@@ -39,7 +26,6 @@ class RecoveryManager:
                   WHERE project_id = ? AND status = 'in_progress'""",
                (project_id,)
            ).fetchall()
-
 
            for task in crashed:
                if task["retry_count"] < task["max_retries"]:

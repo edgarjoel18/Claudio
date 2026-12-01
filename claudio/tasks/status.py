@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-
 from rich.console import Console
 from rich.table import Table
-
 
 from claudio.config import config
 from claudio.tasks.task_store import SQLiteTaskStore
@@ -19,30 +17,23 @@ _STATUS_STYLE = {
    "skipped":     "dim",
 }
 
-
-
-
 def show_task_status() -> None:
    """Print a Rich table of all tasks for the latest approved project."""
    db_path    = config.get("tasks", {}).get("db_path", ".claudio/tasks.db")
    store      = SQLiteTaskStore(db_path)
    project_id = store.get_latest_approved_project()
 
-
    if not project_id:
        console.print("[yellow]No active project found. Run /plan <goal> first.[/yellow]")
        return
-
 
    tasks    = store.get_all_tasks(project_id)
    progress = store.get_progress(project_id)
    total    = sum(progress.values())
    done     = progress.get("completed", 0)
 
-
    console.print(f"\n[bold]Project:[/bold] {project_id}")
    console.print(f"[dim]Progress: {done}/{total} completed[/dim]\n")
-
 
    table = Table(show_header=True, header_style="bold")
    table.add_column("#",       width=4)
@@ -52,7 +43,6 @@ def show_task_status() -> None:
    table.add_column("Status",  width=12)
    table.add_column("Retries", width=8)
    table.add_column("Error",   width=40)
-
 
    for i, task in enumerate(tasks, 1):
        style  = _STATUS_STYLE.get(task["status"], "")

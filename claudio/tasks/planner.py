@@ -20,9 +20,6 @@ class PlannedTask(BaseModel):
    output_files: list[str]          # files this task will create/modify
    acceptance_criteria: list[str]   # what "done" looks like for the judge
 
-
-
-
 class ExecutionPlan(BaseModel):
    project_name: str
    goal_summary: str
@@ -31,9 +28,6 @@ class ExecutionPlan(BaseModel):
    tasks: list[PlannedTask]
    risks: list[str]
    assumptions: list[str]
-
-
-
 
 _SYSTEM_PROMPT = """\
 You are a senior software architect. Given a software goal, produce a detailed
@@ -50,9 +44,6 @@ Rules:
 - task_type must be one of: design, implement, test, review, integrate, configure
 """
 
-
-
-
 def create_plan(goal: str, extra_context: str = "") -> ExecutionPlan:
    """Call the LLM planner and return a structured ExecutionPlan."""
    provider = config["llm"]["provider"]
@@ -61,7 +52,6 @@ def create_plan(goal: str, extra_context: str = "") -> ExecutionPlan:
 
    llm = init_chat_model(f"{provider}:{model}", temperature=0)
 
-
    planner_agent = create_agent(
        llm,
        tools=[],
@@ -69,11 +59,9 @@ def create_plan(goal: str, extra_context: str = "") -> ExecutionPlan:
        response_format=ExecutionPlan,
    )
 
-
    user_message = f"Goal: {goal}"
    if extra_context:
        user_message += f"\n\nAdditional context / change requests:\n{extra_context}"
-
 
    result = planner_agent.invoke({"messages": [{"role": "user", "content": user_message}]})
    plan: ExecutionPlan = result["structured_response"]

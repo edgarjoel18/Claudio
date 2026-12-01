@@ -1,9 +1,6 @@
-"""
-Retriever for the in-memory dense store (see indexers/local_store.py).
-
-Reads the same process-wide index built at startup and returns the top-k chunks
-by cosine similarity, in the same dict shape the agent's search tool expects.
-"""
+# retriever for the in-memory dense store (see indexers/local_store.py) -
+# reads the same process-wide index and returns top-k chunks by cosine
+# similarity, in the dict shape the agent's search tool expects
 import numpy as np
 
 from claudio.context.indexers.local_store import get_store

@@ -12,15 +12,11 @@ async def handle_query(
 ) -> str:
    """Entry point for all user queries - invokes the agent.
 
-
-   When semantic_cache/cache_domain are provided, a cache hit returns the
-   stored answer directly and skips the agent (and every tool call it would
-   have made, including search_codebase) entirely. A miss falls through to
-   the normal agent call and stores the fresh answer for next time.
+   a cache hit skips the agent (and its tool calls) entirely and returns
+   the stored answer. a miss falls through to the agent and caches the result.
    """
    logger.info(f"Handling query for session {thread_id}: {question}")
    model = config["llm"]["model"]
-
 
    if semantic_cache is not None and cache_domain is not None:
        try:
@@ -31,7 +27,6 @@ async def handle_query(
        if cached_response is not None:
            logger.info("Semantic cache HIT - skipping agent/tool calls")
            return cached_response
-
 
    agent_config = {"configurable": {"thread_id": thread_id}}
    try:

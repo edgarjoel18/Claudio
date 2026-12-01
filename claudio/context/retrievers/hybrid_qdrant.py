@@ -15,14 +15,11 @@ RETRIEVAL_MODE_MAP = {
 
 
 def retrieve(query: str, k: int = 5) -> list[dict]:
-   """
-   Retrieve top-k chunks using dense, sparse, or hybrid mode — controlled by config.
-   """
+   # retrieval mode (dense/sparse/hybrid) comes from config
    embedder = get_embedder()
    collection_name = config["qdrant"]["collection_name"]
    mode = config["vector_store"].get("retrieval_mode", "hybrid")
    retrieval_mode = RETRIEVAL_MODE_MAP.get(mode, RetrievalMode.HYBRID)
-
 
    vector_store = QdrantVectorStore.from_existing_collection(
        embedding=embedder,
@@ -33,10 +30,8 @@ def retrieve(query: str, k: int = 5) -> list[dict]:
        collection_name=collection_name,
    )
 
-
    logger.info(f"Retrieving top {k} chunks — mode: {mode} — query: {query}")
    results = vector_store.similarity_search_with_score(query, k=k)
-
 
    chunks = []
    for doc, score in results:
@@ -51,7 +46,6 @@ def retrieve(query: str, k: int = 5) -> list[dict]:
            "distance": score,
        })
        logger.debug(f"  Retrieved {meta['type']} '{meta['name']}' from {meta['source']} (score: {score:.4f})")
-
 
    logger.info(f"Retrieved {len(chunks)} chunks")
    return chunks

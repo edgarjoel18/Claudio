@@ -8,8 +8,8 @@ logger = get_logger(__name__)
 
 
 def _use_local_store() -> bool:
-   """Fall back to the in-memory store when Qdrant isn't configured, so the CLI
-   runs with zero setup (no server/Docker). Explicit provider 'local' forces it."""
+   # falls back to the in-memory store when qdrant isn't configured, so the
+   # cli works with zero setup. explicit provider "local" forces it too.
    provider = config["vector_store"]["provider"]
    if provider == "local":
        return True
@@ -30,12 +30,11 @@ def get_indexer():
    else:
        from .semantic_chroma import index_codebase
 
-
    return index_codebase
 
 
 def get_index_inspector():
-   """Return the right show_index function based on rag mode and vector_store in config."""
+   # picks the matching show_index for whatever backend get_indexer() would pick
    mode = config["rag"]["mode"]
    provider = config["vector_store"]["provider"]
 
@@ -47,6 +46,5 @@ def get_index_inspector():
        from .semantic_qdrant import show_index
    else:
        from .semantic_chroma import show_index
-
 
    return show_index

@@ -43,12 +43,9 @@ def _build_index_schema(dims: int) -> dict:
 class SemanticCache:
    """Async Redis-backed semantic cache for /ask responses.
 
-   embeddings come from the app's own get_embedder() (so the cache follows
-   whichever provider config.yaml selects) and lookups filter on both
-   domain and model, since this app can switch LLM providers at runtime
-   and a cached answer from one model shouldn't be served under another.
+   filters on domain + model since the app can switch LLM providers at
+   runtime and a cached answer from one model shouldn't serve another.
    """
-
 
    def __init__(self, redis_url: str, threshold: float, dims: int):
        self.client = Redis.from_url(redis_url)
@@ -79,7 +76,6 @@ class SemanticCache:
        results = await self.index.query(q)
        return results[0] if results else None
 
-
    async def get(self, query: str, domain: str, model: str) -> str | None:
        """Look up a cached response. Returns None on miss."""
        hit = await self._top_match(query, domain=domain, model=model)
@@ -88,10 +84,8 @@ class SemanticCache:
        similarity = 1 - float(hit["vector_distance"])
        if similarity >= self.threshold:
            return hit["response"]
-       # A candidate exists but isn't close enough - treat as a miss rather
-       # than returning a possibly-wrong cached answer.
+       # not close enough - treat as a miss instead of risking a wrong answer
        return None
-
 
    async def put(self, query: str, response: str, domain: str, model: str, ttl: int) -> None:
        """Store a (query, response) pair."""
@@ -108,7 +102,6 @@ class SemanticCache:
        }
        await self.index.load([entry], keys=[redis_key], ttl=ttl)
 
-
    async def invalidate_domain(self, domain: str) -> None:
        """Delete all cache entries for a domain (e.g. after a codebase change)."""
        async for key in self.client.scan_iter("cache:*"):
@@ -117,17 +110,13 @@ class SemanticCache:
                await self.client.delete(key)
 
 def get_repo_domain(repo_path: str) -> str:
-   """Stable cache domain derived from the repo path, so cached entries
-   persist across restarts for the same repo without colliding with
-   entries from a different repo indexed by the same tool."""
+   # stable id per repo path so cache entries persist across restarts
+   # without colliding with a different repo's entries
    return hashlib.sha256(repo_path.encode()).hexdigest()[:16]
 
 async def build_semantic_cache() -> SemanticCache | None:
-   """Build and initialize the semantic cache per config.yaml.
-
-   Returns None (and logs why) if caching is disabled or Redis is
-   unreachable, so the caller can run without caching instead of crashing.
-   """
+   # returns None instead of raising if disabled or redis is unreachable,
+   # so the caller just runs without caching instead of crashing
    cache_config = config.get("semantic_cache", {})
    if not cache_config.get("enabled", False):
        logger.info("Semantic cache: disabled (semantic_cache.enabled is false in config.yaml)")

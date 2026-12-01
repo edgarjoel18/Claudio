@@ -11,10 +11,8 @@ from claudio.observability.logging import get_logger
 logger = get_logger(__name__)
 
 def index_codebase(repo_path: str) -> QdrantVectorStore:
-   """
-   Parse all source files in repo_path, embed each chunk and store in Qdrant.
-   Returns the QdrantVectorStore. Skips indexing if collection already has data.
-   """
+   # parses all source files, embeds each chunk, stores in qdrant.
+   # skips indexing if the collection already has data.
    embedder = get_embedder()
    collection_name = config["qdrant"]["collection_name"]
    url = os.getenv("QDRANT_URL")
@@ -38,14 +36,12 @@ def index_codebase(repo_path: str) -> QdrantVectorStore:
    files = get_source_files(repo_path)
    docs = []
 
-
    for filepath in files:
        try:
            chunks = parse_file(filepath)
        except (SyntaxError, ValueError) as e:
            logger.error(f"Skipping {filepath}: {e}")
            continue
-
 
        for chunk in chunks:
            docs.append(Document(
@@ -60,7 +56,6 @@ def index_codebase(repo_path: str) -> QdrantVectorStore:
            ))
            logger.debug(f"  Indexed {chunk.type} '{chunk.name}' from {filepath}")
 
-
    vector_store = QdrantVectorStore.from_documents(
        docs, embedder,
        url=url,
@@ -73,7 +68,6 @@ def index_codebase(repo_path: str) -> QdrantVectorStore:
    return vector_store
 
 def show_index(vector_store: QdrantVectorStore) -> None:
-   """Display all documents stored in the Qdrant collection."""
    from rich.console import Console
    console = Console()
    client = vector_store.client
@@ -81,7 +75,6 @@ def show_index(vector_store: QdrantVectorStore) -> None:
    results = client.scroll(collection_name=collection_name, with_payload=True, with_vectors=True, limit=1000)
    points = results[0]
    console.print(f"\n[bold]Semantic Index — {len(points)} chunks[/bold]\n")
-
 
    for i, point in enumerate(points):
        payload = point.payload

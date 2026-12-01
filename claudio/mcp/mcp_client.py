@@ -5,11 +5,9 @@ from claudio.observability.logging import get_logger
 logger = get_logger(__name__)
 
 async def get_mcp_tools() -> list:
-  """Connect to all configured MCP servers and return their tools.
-
-  Failures are non-fatal: if the config is missing or a server can't be reached
-  (common on a fresh machine without the MCP server binaries), we log and return
-  no tools so the agent still runs with its built-in tools."""
+  # non-fatal if config is missing or a server can't be reached (e.g. a fresh
+  # machine without the MCP server binaries) - just log and return no tools
+  # so the agent still runs with its built-in tools
   try:
       configs = load_mcp_configs()
   except FileNotFoundError:

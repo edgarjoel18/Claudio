@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-
 import json
 import sqlite3
 import time
@@ -15,18 +14,9 @@ from claudio.observability.logging import get_logger
 logger = get_logger(__name__)
 
 class TaskStatus(str, Enum):
-   """
-   All valid states a task can be in.
-
-
-   State machine:
-       PENDING ──(claim)──► IN_PROGRESS ──(success)──► COMPLETED  (terminal)
-                                   │
-                                   ├──(failure, retries left)──► PENDING
-                                   ├──(failure, no retries)────► FAILED
-                                   └──(dep failed)─────────────► BLOCKED
-       SKIPPED  (terminal — human explicitly skipped)
-   """
+   # pending -> in_progress -> completed (terminal)
+   # failure with retries left goes back to pending, no retries left -> failed
+   # blocked if a dependency failed, skipped is terminal (human skipped it)
    PENDING     = "pending"
    IN_PROGRESS = "in_progress"
    COMPLETED   = "completed"
@@ -44,13 +34,8 @@ class TaskType(str, Enum):
 
 @dataclass
 class Task:
-   """
-   Single unit of work inside a project.
-
-
-   depends_on and output_files are stored as JSON strings in SQLite
-   and converted to/from lists at the Python boundary.
-   """
+   # single unit of work inside a project. depends_on and output_files are
+   # stored as JSON strings in SQLite, converted to/from lists in Python.
    id: str
    project_id: str
    title: str
@@ -69,23 +54,11 @@ class Task:
    completed_at: float | None = None
 
 class SQLiteTaskStore:
-   """
-   Authoritative persistence layer for all task state.
-
-
-   Design rules:
-   - WAL mode: crash-safe, allows concurrent reads while the orchestrator writes
-   - Every connection is opened and closed per operation — no shared long-lived connection
-   - Every state transition is a single atomic UPDATE — write to DB before acting on state
-   - Execution is single-process and serial, so any task left IN_PROGRESS when the
-     process starts up again is unconditionally orphaned (no heartbeat needed)
-
-
-   DB layout:
-       projects table  — one row per /plan invocation
-       tasks table     — 10-40 rows per project, one per subtask
-   """
-
+   # authoritative persistence layer for all task state. WAL mode for
+   # crash-safety + concurrent reads, one connection per operation (no
+   # shared long-lived connection), every state transition is a single
+   # atomic UPDATE. projects table = one row per /plan invocation, tasks
+   # table = 10-40 rows per project.
 
    def __init__(self, db_path: str = ".claudio/tasks.db") -> None:
        self.db_path = db_path
@@ -96,10 +69,7 @@ class SQLiteTaskStore:
 
    @contextmanager
    def _conn(self):
-       """
-       Open a fresh connection, enable WAL + foreign keys, yield, commit, close.
-       Using a context manager per operation avoids shared-connection threading issues.
-       """
+       # fresh connection per call avoids shared-connection threading issues
        conn = sqlite3.connect(self.db_path, timeout=10)
        conn.execute("PRAGMA journal_mode=WAL")
        conn.execute("PRAGMA foreign_keys=ON")
@@ -153,17 +123,9 @@ class SQLiteTaskStore:
                    ON tasks(project_id, status);
            """)
 
-
-   # ------------------------------------------------------------------
-   # Project operations
-   # ------------------------------------------------------------------
-
+   # project operations
 
    def create_project(self, goal: str, plan) -> str:
-       """
-       Persist an approved ExecutionPlan as a project + task rows.
-       Returns the new project_id (UUID).
-       """
        project_id = str(uuid.uuid4())
        with self._conn() as conn:
            conn.execute(
@@ -188,26 +150,17 @@ class SQLiteTaskStore:
        logger.info(f"Project {project_id} created with {len(plan.tasks)} tasks")
        return project_id
 
-
    def get_latest_approved_project(self) -> str | None:
-       """Return the most recently approved project_id, or None if none exists."""
        with self._conn() as conn:
            row = conn.execute(
                "SELECT id FROM projects WHERE status='approved' ORDER BY created_at DESC LIMIT 1"
            ).fetchone()
        return row["id"] if row else None
 
-
-   # ------------------------------------------------------------------
-   # Atomic state transitions
-   # ------------------------------------------------------------------
-
+   # atomic state transitions
 
    def claim_task(self, task_id: str) -> bool:
-       """
-       Atomically transition a task from PENDING → IN_PROGRESS.
-       Returns True if the claim succeeded, False if already claimed.
-       """
+       # pending -> in_progress. returns False if another caller already claimed it.
        with self._conn() as conn:
            cur = conn.execute(
                """UPDATE tasks
@@ -217,7 +170,6 @@ class SQLiteTaskStore:
                (task_id,)
            )
        return cur.rowcount == 1
-
 
    def complete_task(self, task_id: str, result: str) -> None:
        with self._conn() as conn:
@@ -231,12 +183,8 @@ class SQLiteTaskStore:
            )
        logger.info(f"Task {task_id} completed")
 
-
    def fail_task(self, task_id: str, error: str) -> None:
-       """
-       Record failure and apply retry logic in a single atomic UPDATE.
-       SQL CASE: retries left → 'pending', exhausted → 'failed'.
-       """
+       # SQL CASE picks pending (retries left) vs failed (exhausted) in one UPDATE
        with self._conn() as conn:
            conn.execute(
                """UPDATE tasks
@@ -252,7 +200,6 @@ class SQLiteTaskStore:
            )
        logger.info(f"Task {task_id} failed: {error[:80]}")
 
-
    def block_task(self, task_id: str, reason: str) -> None:
        with self._conn() as conn:
            conn.execute(
@@ -260,16 +207,11 @@ class SQLiteTaskStore:
                (reason, task_id)
            )
 
-
-   # ------------------------------------------------------------------
-   # Queries
-   # ------------------------------------------------------------------
-
+   # queries
 
    # get ready tasks - get tasks that are in pending state and
    # their dependents are all done
    def get_ready_tasks(self, project_id: str) -> list[dict]:
-       """Return PENDING tasks whose every dependency is COMPLETED or SKIPPED."""
        with self._conn() as conn:
            rows = conn.execute(
                """SELECT * FROM tasks
@@ -326,10 +268,8 @@ class SQLiteTaskStore:
 
 
    def get_dep_results(self, dep_ids: list[str]) -> list[dict]:
-       """
-       Fetch title + result of completed dependency tasks.
-       Injected into each agent's system prompt so it knows what prior tasks produced.
-       """
+       # title + result of completed deps, injected into the agent's system
+       # prompt so it knows what prior tasks produced
        if not dep_ids:
            return []
        placeholders = ",".join(["?"] * len(dep_ids))

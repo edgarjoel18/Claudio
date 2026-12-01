@@ -32,26 +32,18 @@ _TOOLS_BY_TYPE: dict[str, list] = {
 _DEFAULT_TOOLS = [read_file, write_file, list_directory]
 
 
-def _parse_json_field(val) -> list:
-   if isinstance(val, str):
+def _parse_json_field(value) -> list:
+   if isinstance(value, str):
        try:
-           return json.loads(val)
+           return json.loads(value)
        except Exception:
            return []
-   return val or []
-
-
-
+   return value or []
 
 def _build_system_prompt(task: dict, dep_outputs: list[dict]) -> str:
-   """
-   Build a task-specific system prompt.
-
-
-   dep_outputs — results from completed dependency tasks — are injected as
-   "PRIOR TASK OUTPUTS" so the agent has memory of what was already built,
-   without needing a shared checkpointer across tasks.
-   """
+   # dep_outputs (results from completed dependency tasks) get injected as
+   # "PRIOR TASK OUTPUTS" so the agent knows what was already built, without
+   # needing a shared checkpointer across tasks
    criteria_lines = "\n".join(
        f"  - {c}" for c in _parse_json_field(task.get("acceptance_criteria"))
    )
@@ -67,7 +59,6 @@ def _build_system_prompt(task: dict, dep_outputs: list[dict]) -> str:
            for dep in dep_outputs
        ]
        prior_context = "\n\nPRIOR TASK OUTPUTS (from your dependencies):\n" + "\n\n".join(parts)
-
 
    return f"""You are an expert software engineer executing a single well-defined task.
 Be thorough and complete. Always write all files to disk before finishing.
@@ -94,20 +85,12 @@ When done, summarise what you implemented in 3-5 bullet points.
 Do NOT leave any implementation incomplete."""
 
 
-
-
-# ------------------------------------------------------------------
 # LLM-as-judge
-# ------------------------------------------------------------------
-
 
 class _JudgeVerdict(BaseModel):
    passed: bool
    score: int    # 0-10
    reason: str   # one sentence
-
-
-
 
 _JUDGE_SYSTEM_PROMPT = """\
 You are a code review judge. Given a task description, its acceptance criteria,
@@ -123,16 +106,10 @@ Score 0-10:
 Set passed=true if score >= 6. One short sentence for reason."""
 
 
-
-
 async def _judge_task(task: dict, agent_output: str) -> _JudgeVerdict:
-   """
-   Lightweight LLM-as-judge. Uses judge_model (cheaper) from config.
-   Returns a structured verdict with passed/score/reason.
-   """
+   # uses judge_model (cheaper) from config if set, else falls back to the main model
    provider    = config["llm"]["provider"]
    judge_model = config.get("llm", {}).get("judge_model", config["llm"]["model"])
-
 
    llm = init_chat_model(f"{provider}:{judge_model}", temperature=0, max_tokens=1000)
    judge_agent = create_agent(
@@ -141,7 +118,6 @@ async def _judge_task(task: dict, agent_output: str) -> _JudgeVerdict:
        system_prompt=_JUDGE_SYSTEM_PROMPT,
        response_format=_JudgeVerdict,
    )
-
 
    criteria = _parse_json_field(task.get("acceptance_criteria"))
    user_message = f"""TASK: {task['title']}
@@ -152,53 +128,36 @@ ACCEPTANCE CRITERIA: {json.dumps(criteria, indent=2)}
 AGENT OUTPUT:
 {agent_output[:2000]}"""
 
-
    result = await judge_agent.ainvoke({"messages": [{"role": "user", "content": user_message}]})
    return result["structured_response"]
 
 
-
-
-# ------------------------------------------------------------------
-# Main entry point — called by orchestrator._execute()
-# ------------------------------------------------------------------
-
+# main entry point - called by orchestrator._execute()
 
 async def run_subtask_agent(task: dict, dep_outputs: list[dict] | None = None) -> str:
-   """
-   Build a fresh agent for a single task and invoke it.
-
-
-   After the agent returns, an LLM judge verifies the output against
-   acceptance_criteria. If it fails (score < 6), raises ValueError so
-   the orchestrator's existing retry logic kicks in automatically.
-   """
+   # builds a fresh agent for a single task, invokes it, then has an LLM
+   # judge verify the output against acceptance_criteria. a failing verdict
+   # (score < 6) raises ValueError so the orchestrator's retry logic kicks in.
    provider = config["llm"]["provider"]
    model    = config["llm"]["model"]
 
-
    llm = init_chat_model(f"{provider}:{model}", temperature=0, max_tokens=3000)
-
 
    tools         = _TOOLS_BY_TYPE.get(task.get("task_type", ""), _DEFAULT_TOOLS)
    system_prompt = _build_system_prompt(task, dep_outputs or [])
 
-
    logger.info(f"Building agent for task {task['id']} (type={task['task_type']}, tools={[t.name for t in tools]})")
-
 
    agent = create_agent(llm, tools=tools, system_prompt=system_prompt)
 
-
-   # The project directory may be empty on first run — tell the agent to create files
-   # directly rather than spending turns exploring an empty directory.
+   # project directory may be empty on first run - tell the agent to create
+   # files directly instead of spending turns exploring an empty directory
    user_message = (
        f"{task['description']}\n\n"
        "The project directory may be empty — there is no existing code to read.\n"
        "You must CREATE all output files from scratch using write_file.\n"
        "Do not spend time listing directories. Go directly to writing the output files."
    )
-
 
    final_state = None
    async for step in agent.astream(
@@ -213,32 +172,26 @@ async def run_subtask_agent(task: dict, dep_outputs: list[dict] | None = None) -
            logger.info(f"Task {task['id']} → {type(last_msg).__name__}: {str(getattr(last_msg, 'content', ''))[:200]}")
        final_state = step
 
-
    def _get_content(msg) -> str:
-       # Claude returns content as a list of blocks; OpenAI returns a plain string.
+       # Claude returns content as a list of blocks, OpenAI returns a plain string
        content = getattr(msg, "content", "")
        if isinstance(content, list):
            return " ".join(b.get("text", "") for b in content if isinstance(b, dict))
        return content or ""
 
-
-   # The final AIMessage can be empty for reasoning models (reasoning tokens are internal).
-   # Walk backwards to find the last message that actually has visible content.
+   # final AIMessage can be empty for reasoning models (reasoning tokens are
+   # internal) - walk backwards for the last message with visible content
    output = next(
        (_get_content(msg) for msg in reversed(final_state["messages"])
         if type(msg).__name__ == "AIMessage" and _get_content(msg).strip()),
        ""
    )
 
-
    if not output.strip():
        raise ValueError("Agent returned empty output — it did not write any files or produce a summary")
 
-
    logger.info(f"Task {task['id']} agent returned {len(output)} chars")
 
-
-   # ── LLM-as-judge ─────────────────────────────────────────────────
    verdict = await _judge_task(task, output)
    logger.info(
        f"Judge verdict for {task['id']}: score={verdict.score}, "

@@ -4,7 +4,6 @@ from dotenv import load_dotenv
 from rich.console import Console
 from rich.prompt import Prompt
 
-
 from claudio.config import config
 from claudio.context.indexers.factory import get_indexer, get_index_inspector
 from claudio.llm.factory import get_llm, get_embedder
@@ -32,16 +31,15 @@ def get_or_create_index():
    return get_indexer()(repo_path)
 
 async def initialize(checkpointer):
-   """Bootstrap LLM, embedder, index, watcher, MCP tools, cache, and session before the REPL starts."""
+   # bootstraps LLM, embedder, index, watcher, MCP tools, cache, and session
+   # before the REPL starts
    llm      = get_llm()
    embedder = get_embedder()
    console.print(f"[dim]LLM: {config['llm']['provider']} / {config['llm']['model']}[/dim]")
    console.print(f"[dim]Embedder: {config['embeddings']['provider']} / {config['embeddings']['model']}[/dim]")
 
-
    repo_path = str(Path.cwd())
    index = get_or_create_index()
-
 
    semantic_cache = await build_semantic_cache()
    cache_domain = get_repo_domain(repo_path) if semantic_cache else None
@@ -50,16 +48,13 @@ async def initialize(checkpointer):
    else:
        console.print("[dim]Semantic cache: disabled[/dim]")
 
-
    loop = asyncio.get_running_loop()
-
 
    def _invalidate_cache_on_change() -> None:
        if semantic_cache is not None:
            asyncio.run_coroutine_threadsafe(
                semantic_cache.invalidate_domain(cache_domain), loop
            )
-
 
    observer   = start_watcher(repo_path, on_change=_invalidate_cache_on_change)
    agent      = await build_agent(checkpointer)
@@ -72,16 +67,13 @@ async def _run_async():
    logger.info("Starting Claudio")
    console.print("\n[bold blue]Claudio[/bold blue] — RAG-powered code assistant")
 
-
    async with AsyncSqliteSaver.from_conn_string(get_checkpointer_db_path()) as checkpointer:
        llm, embedder, index, agent, session_id, observer, semantic_cache, cache_domain = await initialize(checkpointer)
        console.print("Type [bold]'/exit'[/bold] to quit\n")
 
-
        try:
            while True:
                user_input = Prompt.ask("[bold green]>[/bold green]")
-
 
                if not user_input.strip():
                    continue

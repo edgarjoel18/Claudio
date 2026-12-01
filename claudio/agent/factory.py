@@ -32,7 +32,6 @@ async def build_agent(checkpointer):
   if skills_prompt:
       full_prompt = SYSTEM_PROMPT + "\n\n" + skills_prompt
 
-
   tools = [
       search_codebase,
       load_skill,
@@ -45,7 +44,6 @@ async def build_agent(checkpointer):
       file_exists,
       *mcp_tools,
   ]
-
 
   return create_agent(
       llm,

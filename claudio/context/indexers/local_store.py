@@ -1,14 +1,7 @@
-"""
-In-memory dense vector store for zero-setup runs.
-
-Used automatically when no Qdrant server is configured (no QDRANT_URL), so the
-CLI works on a fresh machine with no Docker, no Qdrant, and no fastembed/
-onnxruntime. Embeddings come from the configured embedder (which may be routed
-through the hosted proxy), and similarity is plain cosine over numpy.
-
-The index is a process-wide singleton: index_codebase() builds it once and the
-local retriever reads the same instance, since the CLI runs in a single process.
-"""
+# in-memory dense vector store for zero-setup runs - used automatically when
+# no qdrant server is configured (no QDRANT_URL). similarity is plain cosine
+# over numpy. the index is a process-wide singleton: index_codebase() builds
+# it once and the local retriever reads the same instance.
 import numpy as np
 
 from claudio.context.indexers.code_parser import parse_file, get_source_files
@@ -17,7 +10,7 @@ from claudio.observability.logging import get_logger
 
 logger = get_logger(__name__)
 
-# Process-wide index: parallel lists of chunks and their (normalized) vectors.
+# process-wide index: parallel lists of chunks and their normalized vectors
 _CHUNKS: list = []
 _VECTORS: np.ndarray | None = None
 
@@ -29,7 +22,7 @@ def _normalize(v: np.ndarray) -> np.ndarray:
 
 
 def index_codebase(repo_path: str):
-    """Parse and embed the repo into an in-memory index. Idempotent per process."""
+    # idempotent per process - second call just returns the existing index
     global _CHUNKS, _VECTORS
     if _VECTORS is not None:
         logger.info(f"Using existing in-memory index ({len(_CHUNKS)} chunks)")

@@ -6,21 +6,14 @@ from claudio.observability.logging import get_logger
 logger = get_logger(__name__)
 
 def retrieve(query: str, k: int = 5) -> list[dict]:
-  """
-  Embed the query and find the k most similar chunks in ChromaDB.
-  Returns a list of results with content and metadata.
-  """
   chroma_client = chromadb.PersistentClient(path=config["chromadb"]["persist_dir"])
   collection = chroma_client.get_or_create_collection(name=config["chromadb"]["collection_name"])
 
-
   logger.info(f"Retrieving top {k} chunks for query: {query}")
 
-
-  # Use the same embedder as the indexer — model must match or results will be wrong
+  # must use the same embedder as the indexer or results will be wrong
   embedder = get_embedder()
   query_embedding = embedder.embed_query(query)
-
 
   results = collection.query(
       query_embeddings=[query_embedding],
@@ -43,7 +36,6 @@ def retrieve(query: str, k: int = 5) -> list[dict]:
           "distance": dist,   # lower = more similar
       })
       logger.debug(f"  Retrieved {meta['type']} '{meta['name']}' from {meta['source']} (distance: {dist:.4f})")
-
 
   logger.info(f"Retrieved {len(chunks)} chunks")
   return chunks
